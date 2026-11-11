@@ -2,7 +2,7 @@
 # -----------------------------------------------------------------------------
 # Nome programma: sincro_machines.py
 # Data creazione: 2026-11-09 (ricostruita dalla cronologia disponibile)
-# Data ultima modifica: 2026-11-10
+# Data ultima modifica: 2026-11-11
 # Creatore: MaxDel & AI
 # Note: Sincronizzazione delle macchine collegate da portale a scanner, preservando i parametri locali.
 # -----------------------------------------------------------------------------
@@ -26,7 +26,8 @@ else:
 # Campi sorgente: gli ID del portale rimangono le chiavi locali.
 SOURCE_SQL = '''SELECT id, code, name, area_id FROM public."PRD_work_unit"
                 WHERE is_connected IS TRUE ORDER BY id'''
-# DDL eseguito nella stessa transazione dei dati, per la predisposizione iniziale.
+# DDL iniziale: creare prima SCN_protocols; gli schemi precedenti richiedono
+# scripts/migrate_machine_protocols.py, non vengono alterati dalla sincronizzazione.
 SCHEMA_SQL = '''
 CREATE TABLE IF NOT EXISTS public."SCN_work_unit" (
     id bigint PRIMARY KEY,
@@ -35,13 +36,9 @@ CREATE TABLE IF NOT EXISTS public."SCN_work_unit" (
     area_id bigint,
     is_connected boolean NOT NULL DEFAULT true,
     driver_name varchar(255),
-    protocol varchar(50),
-    host varchar(255),
-    port integer CHECK (port BETWEEN 1 AND 65535),
-    endpoint text,
-    username text,
-    credential_ref text,
-    connection_options jsonb NOT NULL DEFAULT '{}'::jsonb,
+    protocol_id integer REFERENCES public."SCN_protocols"(id) ON DELETE RESTRICT,
+    connection_options jsonb NOT NULL DEFAULT '{}'::jsonb
+        CHECK (jsonb_typeof(connection_options) = 'object'),
     synced_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE public."SCN_work_unit"

@@ -1,13 +1,14 @@
 # -----------------------------------------------------------------------------
 # Nome programma: driver_runtime.py
 # Data creazione: 2026-11-09 (ricostruita dalla cronologia disponibile)
-# Data ultima modifica: 2026-11-10
+# Data ultima modifica: 2026-11-11
 # Creatore: MaxDel & AI
 # Note: Caricamento dei driver e validazione degli stati, con UNKNOWN come valore predefinito.
 # -----------------------------------------------------------------------------
 """Contratto dei driver macchina e validazione dello stato istantaneo."""
 import importlib.util
 from pathlib import Path
+from protocol_config import prepare_machine
 import re
 
 DRIVERS_DIR = Path(__file__).resolve().parent / 'drivers'
@@ -56,11 +57,13 @@ def resolve_state_id(state_id, states):
 
 def read_machine_state(connection, machine):
     """Carica il driver indicato dalla macchina e legge il catalogo SCN_state.
-    Verifica prima la presenza di UNKNOWN, poi invoca read_state(machine, states).
+    Carica e valida protocol_id/connection_options, poi verifica UNKNOWN e invoca
+    read_state(machine, states). Un protocollo mancante è un errore di configurazione.
     Un risultato mancante o non valido usa UNKNOWN; gli errori del driver si propagano.
     Non scrive nel database e non interpreta errori di comunicazione come stato macchina."""
     from psycopg.rows import dict_row
 
+    machine = prepare_machine(connection, machine)
     path = driver_path(machine.get('driver_name'))
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute('SELECT id, code, name, description, color, is_active '
@@ -74,6 +77,6 @@ def read_machine_state(connection, machine):
     reader = getattr(module, 'read_state', None)
     if not callable(reader):
         raise ValueError('Il driver deve definire read_state(machine, states)')
-    # Il driver riceve una copia della configurazione e il catalogo corrente degli stati.
+    # Il driver riceve una copia, il codice protocollo e le opzioni con i default.
     state_id = reader(dict(machine), states)
     return resolve_state_id(state_id, states)

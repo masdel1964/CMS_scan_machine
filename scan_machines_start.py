@@ -2,12 +2,13 @@
 # -----------------------------------------------------------------------------
 # Nome programma: scan_machines_start.py
 # Data creazione: 2026-11-09 (ricostruita dalla cronologia disponibile)
-# Data ultima modifica: 2026-11-10
+# Data ultima modifica: 2026-11-11
 # Creatore: MaxDel & AI
 # Note: Acquisizione ciclica degli stati macchina e manutenzione degli intervalli dello storico.
 # -----------------------------------------------------------------------------
 """Acquisisce periodicamente gli stati macchina e mantiene lo storico scanner."""
 import argparse
+import configparser
 from datetime import datetime, timezone
 import logging
 import math
@@ -17,11 +18,12 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from configure_machines import connect
+from scripts.sync_database import connect as database_connect
 from driver_runtime import read_machine_state
+from protocol_config import ProtocolConfigurationError
 
-# PARAMETRI DEL CICLO DI LETTURA (secondi).
-READ_INTERVAL_SECONDS = 5
+# Configurazione risolta rispetto al progetto, indipendente dalla directory di avvio.
+PARAMETERS_FILE = Path(__file__).resolve().parent / 'parameters.conf'
 
 # Connessione scanner: file .env del progetto, caricato dalla funzione condivisa.
 # Le variabili d’ambiente SCANNER_DB_* hanno precedenza sul file.
@@ -30,6 +32,30 @@ HISTORY_TABLE = 'public."SCN_work_unit_state"'
 LOCK_ID = 726310904516
 LOG = logging.getLogger('scan_machines')
 PID_FILE = Path(__file__).resolve().parent / 'logs' / 'scan_machines.pid'
+
+
+def read_interval_seconds(path=None):
+    """Legge READ_INTERVAL_SECONDS dal file parameters.conf senza eseguire codice.
+
+    Il file contiene coppie chiave=valore senza sezioni; il percorso predefinito
+    è relativo al programma, non alla directory corrente. Restituisce un numero
+    finito di secondi >=1. File assente, illeggibile o parametro non valido
+    sollevano ValueError prima di aprire il database. Nessun fallback implicito.
+    path permette verifiche con un file temporaneo senza modificare quello reale.
+    """
+    path = PARAMETERS_FILE if path is None else Path(path)
+    parameters = configparser.ConfigParser(interpolation=None)
+    try:
+        # Sezione interna per leggere un semplice file chiave=valore con commenti.
+        parameters.read_string('[scanner]\n' + path.read_text(encoding='utf-8'))
+        if parameters.sections() != ['scanner']:
+            raise ValueError('Sezioni non previste')
+        interval = parameters.getfloat('scanner', 'READ_INTERVAL_SECONDS')
+    except (OSError, UnicodeError, configparser.Error, ValueError) as exc:
+        raise ValueError('parameters.conf: file non leggibile o READ_INTERVAL_SECONDS non valido') from exc
+    if not math.isfinite(interval) or interval < 1:
+        raise ValueError('parameters.conf: READ_INTERVAL_SECONDS deve essere finito e almeno 1 secondo')
+    return interval
 
 
 def record_state(connection, machine, state_id, observed_at, quality='DIRECT'):
@@ -77,6 +103,7 @@ def record_state(connection, machine, state_id, observed_at, quality='DIRECT'):
 
 def scan_once(connection):
     """Legge le macchine collegate con driver e processa ciascuna separatamente.
+    Il runtime valida il protocollo e i parametri JSONB prima della lettura.
     Usa timestamp UTC al secondo, qualità MISSING per UNKNOWN e DIRECT negli altri casi.
     Ogni salvataggio ha una transazione propria: l’errore di una macchina non annulla
     le altre; una connessione interrotta viene invece propagata al ciclo principale.
@@ -107,8 +134,13 @@ def scan_once(connection):
         except Exception as exc:
             counts['errors'] += 1
             # Evitare dettagli dei driver che potrebbero contenere credenziali.
-            LOG.error('Macchina id=%s: lettura/salvataggio non riusciti (%s)',
-                      machine['id'], type(exc).__name__)
+            if isinstance(exc, ProtocolConfigurationError):
+                # Solo i nostri errori di validazione hanno messaggi sicuri:
+                # nomi dei parametri, senza valori o credenziali.
+                LOG.error('Macchina id=%s: configurazione non valida: %s', machine['id'], exc)
+            else:
+                LOG.error('Macchina id=%s: lettura/salvataggio non riusciti (%s)',
+                          machine['id'], type(exc).__name__)
             if connection.closed or connection.broken:
                 raise
     LOG.info('Ciclo: macchine=%s nuovi_intervalli=%s aggiornati=%s saltati=%s errori=%s',
@@ -117,13 +149,13 @@ def scan_once(connection):
 
 
 def run(once=False):
-    """Esegue un solo ciclo o continua al periodo READ_INTERVAL_SECONDS.
+    """Esegue un solo ciclo o continua al periodo letto da parameters.conf.
     Il lock di sessione impedisce acquisizioni concorrenti; il PID viene pubblicato
     solo dopo il lock e rimosso nel finally. I cicli non si sovrappongono.
     La connessione usa autocommit, con transazioni esplicite per i salvataggi."""
-    if not math.isfinite(READ_INTERVAL_SECONDS) or READ_INTERVAL_SECONDS < 1:
-        raise ValueError('READ_INTERVAL_SECONDS deve essere almeno 1 secondo')
-    with connect() as connection:
+    interval_seconds = read_interval_seconds()
+    LOG.info('Intervallo di scansione: %s secondi', interval_seconds)
+    with database_connect('scanner', 'scan-machines-start') as connection:
         connection.autocommit = True
         with connection.cursor() as cursor:
             cursor.execute('SELECT pg_try_advisory_lock(%s)', (LOCK_ID,))
@@ -139,7 +171,7 @@ def run(once=False):
                 if once:
                     return 1 if counts['errors'] else 0
                 # Cicli sequenziali: nessuna lettura sovrapposta se un ciclo è lento.
-                time.sleep(max(0, READ_INTERVAL_SECONDS - (time.monotonic() - started)))
+                time.sleep(max(0, interval_seconds - (time.monotonic() - started)))
         finally:
             if PID_FILE.exists() and PID_FILE.read_text().strip() == str(os.getpid()):
                 PID_FILE.unlink()
@@ -168,7 +200,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     try:
         if args.check_db:
-            with connect() as connection:
+            with database_connect('scanner', 'scan-machines-start') as connection:
                 LOG.info('Connessione verificata a %s', connection.info.dbname)
             return 0
         return run(args.once)

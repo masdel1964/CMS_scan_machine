@@ -2,14 +2,14 @@
 # -----------------------------------------------------------------------------
 # Nome programma: scan_machines_clean.py
 # Data creazione: 2026-11-10 (ricostruita dalla cronologia disponibile)
-# Data ultima modifica: 2026-11-10
+# Data ultima modifica: 2026-11-11
 # Creatore: MaxDel & AI
 # Note: Svuotamento dello storico scanner, consentito soltanto quando la scansione è ferma.
 # -----------------------------------------------------------------------------
 """Svuota scanner.SCN_work_unit_state conservando struttura e sequenza ID."""
 import sys
 
-from configure_machines import connect
+from scripts.sync_database import connect as database_connect
 from scan_machines_start import LOCK_ID
 
 TABLE = 'public."SCN_work_unit_state"'
@@ -36,7 +36,7 @@ def main():
     """Apre la connessione condivisa, esegue la pulizia e conferma dopo il commit.
     Restituisce 0 per successo, 1 per errore, senza stampare dettagli riservati."""
     try:
-        with connect() as connection:
+        with database_connect('scanner', 'scan-machines-clean') as connection:
             clean(connection)
         print('Tabella scanner.SCN_work_unit_state svuotata.')
         return 0

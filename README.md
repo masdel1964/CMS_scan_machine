@@ -1,3 +1,11 @@
+<!--
+Nome programma: README.md
+Data creazione: non disponibile
+Data ultima modifica: 2026-11-11
+Creatore: MaxDel & AI
+Note: Configurazione, protocolli e gestione dello scanner.
+-->
+
 # Gestione dei parametri macchina
 
 `configure_machines.py` gestisce i parametri di collegamento delle macchine già
@@ -17,29 +25,103 @@ Usare l'ambiente Python del progetto:
 ```sh
 cd /home/master/scan-machine
 .venv/bin/python configure_machines.py --check-db
+.venv/bin/python configure_machines.py protocols
+.venv/bin/python configure_machines.py protocols OPC_UA
 .venv/bin/python configure_machines.py list
-.venv/bin/python configure_machines.py show 1
-.venv/bin/python configure_machines.py set 1 --protocol OPC_UA --host 192.168.1.10 --port 4840
-.venv/bin/python configure_machines.py set 1 --endpoint opc.tcp://192.168.1.10:4840 --username operatore
-.venv/bin/python configure_machines.py set 1 --credential-ref macchine/macchina-1
-.venv/bin/python configure_machines.py set 1 --connection-options '{"timeout": 5}'
-.venv/bin/python configure_machines.py set 1 --clear username credential_ref
+.venv/bin/python configure_machines.py show 3
+.venv/bin/python configure_machines.py set 3 --protocol-id 1 --connection-options-file /percorso/parametri-blm.json
 ```
 
-Senza comando, il programma mostra l'elenco delle macchine. `show` include anche
-utente, riferimento credenziale e opzioni JSON. `set` aggiunge o modifica soltanto
-i parametri indicati e non riscrive righe invariate. Il protocollo è una stringa
-libera, così da poter supportare driver diversi.
+## Comandi del configuratore
 
-`--connection-options` richiede un oggetto JSON e sostituisce l'intero oggetto
-precedente. `--clear` accetta i nomi dei campi con underscore (`credential_ref`,
-`connection_options`); imposta NULL, oppure `{}` per le opzioni JSON.
-La porta deve essere un intero tra 1 e 65535. Le password macchina possono essere
-gestite esternamente tramite `credential_ref`.
+| Comando / opzione | Funzione |
+| --- | --- |
+| `protocols` | Elenca ID, codice, nome e abilitazione dei protocolli |
+| `protocols OPC_UA` oppure `protocols 1` | Mostra campi, condizioni e default del protocollo |
+| `list` oppure nessun comando | Elenca le macchine con protocol_id e protocol_code |
+| `show ID` | Mostra la configurazione macchina con segreti mascherati |
+| `drivers` | Elenca i file driver disponibili |
+| `set ID --protocol OPC_UA` | Seleziona il protocollo per codice; fornire anche i parametri richiesti |
+| `set ID --protocol-id 1` | Seleziona il protocollo per ID, in alternativa al codice |
+| `--connection-options` / `--connection-options-file` | Sostituiscono il JSON completo |
+| `--merge-options` / `--merge-options-file` | Aggiornano solo le chiavi JSON indicate |
+| `--clear driver_name` | Rimuove l'assegnazione del driver |
+| `--clear protocol_id connection_options` | Rimuove il protocollo e svuota i parametri |
 
-Le scritture sono transazionali. Il programma non modifica ID, codice, nome,
-`is_connected` o `synced_at` (data della sincronizzazione dell'anagrafica).
-Non crea nuove macchine e non avvia comunicazioni con le macchine.
+Le opzioni di modifica seguono sempre `set ID`. Usare `--check-db` da solo.
+Il configuratore opera da riga di comando: non apre una maschera interattiva.
+Gli errori restituiscono codice di uscita 1 e annullano l'intera modifica;
+configurazioni salvate o già invariate restituiscono 0. Non esegue letture OPC-UA
+né scrive osservazioni nello storico: `show` verifica i dati memorizzati, non
+la raggiungibilità della macchina.
+
+`SCN_work_unit.protocol_id` riferisce `SCN_protocols.id`. Tutti i parametri di
+collegamento, inclusa l'eventuale password in chiaro, sono nell'unico JSONB
+`connection_options`. Host e porta sono separati: la porta è un numero JSON.
+Le vecchie colonne protocol, host, port, endpoint, username e credential_ref
+sono state sostituite. Per dettagli, campi e default consultare [PROTOCOLS.md](PROTOCOLS.md).
+
+`show` maschera password e altri campi riservati; non riutilizzare `***` come
+password reale. `set` valida il protocollo attivo e i suoi parametri, applica i
+default soltanto alle chiavi mancanti e non riscrive configurazioni invariate.
+Le modifiche al solo driver non richiedono di completare i parametri macchina.
+
+`--connection-options` accetta un oggetto JSON e sostituisce l'intero oggetto
+precedente, così come `--connection-options-file`. Per credenziali reali usare
+un file locale con accesso limitato ed evitare password nella cronologia shell.
+Esempio di file (valore password fittizio):
+
+```json
+{
+  "host": "10.6.0.24",
+  "port": 48020,
+  "auth_mode": "username_password",
+  "username": "opcClient",
+  "password": "SOSTITUIRE",
+  "timeout": 2,
+  "security_mode": "None",
+  "security_policy": "None"
+}
+```
+
+`--clear` accetta driver_name, protocol_id e connection_options. Per azzerare
+una connessione usare insieme `--clear protocol_id connection_options`.
+Se il protocollo rimane assegnato, le opzioni devono soddisfare le sue regole;
+una configurazione incompleta viene rifiutata. Cambiando protocollo occorre
+fornire i parametri del nuovo: quelli del precedente non sono riutilizzati
+implicitamente. L'anagrafica, is_connected e synced_at non vengono modificati.
+
+Per selezionare il protocollo tramite codice usare `--protocol OPC_UA` in
+alternativa a `--protocol-id 1`. `protocols OPC_UA` (oppure `protocols 1`)
+mostra definizioni dei campi, condizioni e default del catalogo.
+
+Per cambiare soltanto alcuni parametri senza riscrivere il JSON completo:
+
+```sh
+.venv/bin/python configure_machines.py set 3 --merge-options '{"timeout": 5}'
+.venv/bin/python configure_machines.py set 3 --merge-options-file /percorso/password-blm.json
+```
+
+Il secondo file può contenere solo `{"password": "SOSTITUIRE"}`. Gli altri
+parametri vengono conservati, i default applicati e l'intera configurazione
+validata prima del salvataggio. L'unione opera sulle chiavi di primo livello:
+un oggetto annidato viene sostituito interamente; null azzera il valore della
+chiave, purché la configurazione risultante resti valida. Non combinare patch e
+sostituzione completa, né usare la patch per cambiare protocollo. Le password
+rimangono mascherate in `show`.
+
+Per aggiornare un database con il vecchio schema, arrestare prima lo scanner:
+
+```sh
+.venv/bin/python scripts/migrate_machine_protocols.py
+.venv/bin/python scripts/migrate_machine_protocols.py --apply
+```
+
+Il primo comando verifica la migrazione con rollback; il secondo la rende
+persistente. La migrazione è atomica e conserva parametri, percorsi endpoint e
+dati anagrafici; non modifica lo storico. Catalogo e sincronizzatore delle
+macchine sono aggiornati allo stesso modello. Le password mancanti restano da
+compilare: la migrazione non le inventa e non apre connessioni alle macchine.
 
 ## Driver e stato istantaneo
 
@@ -60,6 +142,18 @@ alternativo, il valore predefinito è lo stato con codice `UNKNOWN` (stato scono
 il driver può restituire `None` e il runtime risolve automaticamente l'ID di UNKNOWN. Il modulo `driver_runtime.py`
 fornisce il caricamento e la validazione del risultato per la scansione.
 Il contratto completo è descritto in [drivers/README.md](drivers/README.md).
+
+La preparazione dei parametri è unica per tutti i driver: protocol_id deve
+riferire un protocollo attivo e connection_options viene completato con i
+default e validato prima della lettura. Il codice protocollo viene passato al
+driver come protocol_code. Un protocollo mancante genera errore anche per i
+driver base; non viene registrato UNKNOWN come sostituto di una configurazione
+incompleta. Il modello driver_esempio.py usa il timeout del JSONB.
+
+Lo scanner riporta nel log i nomi dei parametri di configurazione mancanti,
+senza stampare i valori. Per gli errori delle librerie registra solo il tipo.
+Il riepilogo della revisione di tutti i programmi è in
+[PROTOCOLS.md](PROTOCOLS.md#percorso-comune-di-lettura-e-revisione-dei-programmi).
 
 ## Storico stati e trasferimento
 
@@ -87,9 +181,23 @@ non deve essere rieseguito sulla tabella esistente. La creazione non copia dati.
 ## Acquisizione ciclica degli stati
 
 `scan_machines_start.py` legge le macchine di SCN_work_unit con `is_connected = true`
-e `driver_name` valorizzato. Il parametro in testa `READ_INTERVAL_SECONDS`
-definisce il periodo in secondi (default 5, minimo 1 per la precisione dello
-storico). La connessione usa il `.env` condiviso, con precedenza delle variabili
+e `driver_name` valorizzato. L'intervallo comune è letto all'avvio dal file
+[parameters.conf](parameters.conf), nella directory del progetto:
+
+```ini
+READ_INTERVAL_SECONDS = 5
+```
+
+Il file contiene coppie chiave=valore senza sezioni. Il valore è espresso in
+secondi, deve essere finito e almeno 1; sono ammessi decimali con punto. Se il
+file manca o il parametro non è valido, la scansione non parte. Il percorso è
+indipendente dalla directory di lancio. Riavviare lo scanner dopo una modifica;
+il file non viene riletto a ogni ciclo. `--once` valida comunque il parametro,
+mentre `--check-db` verifica soltanto il database e non legge parameters.conf.
+Se un ciclo supera l'intervallo, quello successivo parte senza attesa aggiuntiva,
+sempre senza sovrapposizioni.
+
+La connessione usa il `.env` condiviso, con precedenza delle variabili
 d’ambiente SCANNER_DB_*.
 
 ```sh
@@ -119,8 +227,9 @@ scripts/sincro_machines.py per aggiornarlo dal portale. Errori di driver o
 salvataggio vengono segnalati per macchina e non bloccano le altre; una lettura
 fallita non crea un'osservazione. Il driver senza stato alternativo usa UNKNOWN.
 Macchine disabilitate o senza driver non vengono lette: il programma non ne
-chiude automaticamente gli intervalli già aperti. La base BLM_LS5 restituisce
-attualmente sempre UNKNOWN, senza comunicare con l'hardware.
+chiude automaticamente gli intervalli già aperti. BLM_LS5 comunica via OPC-UA
+con i parametri JSONB e applica la mappatura degli stati macchina; gli altri
+driver base restituiscono UNKNOWN finché la lettura hardware non è implementata.
 
 Non vengono avviati servizi, modificati il servizio di acquisizione esistente
 o trasferiti record al portale.

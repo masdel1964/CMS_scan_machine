@@ -1,3 +1,11 @@
+<!--
+Nome programma: README.md (scripts)
+Data creazione: non disponibile
+Data ultima modifica: 2026-11-11
+Creatore: MaxDel & AI
+Note: Sincronizzazioni e migrazione dei parametri macchina.
+-->
+
 # Sincronizzazione macchine
 
 `sincro_machines.py` legge `public."PRD_work_unit"` nel database `portale`,
@@ -42,19 +50,42 @@ lo schema di una tabella preesistente. Non vengono attivati servizi o scansioni.
 
 ## Parametri da compilare in scanner
 
-Le nuove righe hanno parametri di collegamento vuoti. Compilarli direttamente
-in `SCN_work_unit` prima di utilizzarle per l'acquisizione:
+Le nuove righe hanno protocol_id NULL e connection_options vuoto. Prima
+creare il catalogo con `create_protocols.sql` e caricare i protocolli necessari,
+ad esempio con `seed_protocol_opc_ua.sql`, tramite scripts/sync_database.py.
 
-- `protocol`: tipo di protocollo, ad esempio `OPC_UA` o `MODBUS_TCP`.
-- `host`, `port`, `endpoint`: indirizzo e porta oppure endpoint completo.
-- `username`: eventuale utente della macchina.
-- `credential_ref`: riferimento a una credenziale gestita separatamente.
-- `connection_options`: oggetto JSON per opzioni specifiche del protocollo.
+Compilare attraverso configure_machines.py:
 
-Questi campi non vengono mai sovrascritti dallo script. Il protocollo non viene
-inferito e non si importano parametri dalla configurazione di acquisizione esistente.
-`is_connected` indica la selezione nel portale, non la raggiungibilità della macchina.
+- `protocol_id`: chiave esterna a SCN_protocols;
+- `connection_options`: tutti i parametri del protocollo in un unico oggetto JSONB;
+- `driver_name`: file che legge e interpreta i segnali macchina.
 
+Host, port, username e password appartengono al JSON. Le vecchie colonne
+protocol, host, port, endpoint, username e credential_ref non sono più usate.
+Il sincronizzatore conserva protocol_id e connection_options già configurati,
+senza importare parametri dal portale. is_connected indica la selezione nel
+portale, non la raggiungibilità della macchina.
+
+Dalla directory principale del progetto, consultare i campi e compilare la macchina:
+
+```sh
+.venv/bin/python configure_machines.py protocols OPC_UA
+.venv/bin/python configure_machines.py set 3 --protocol OPC_UA --connection-options-file /percorso/parametri-blm.json
+.venv/bin/python configure_machines.py show 3
+```
+
+Per completare solo la password o aggiornare alcuni parametri usare
+`set 3 --merge-options-file /percorso/aggiornamento.json`: le altre chiavi
+rimangono invariate. Il file contiene solo le chiavi da cambiare, non l'intera
+riga macchina. Il risultato deve soddisfare tutti i campi obbligatori del
+protocollo. `show` maschera i segreti; i comandi non verificano il collegamento
+hardware. La guida completa del configuratore è nel [README principale](../README.md).
+
+Per schemi preesistenti usare `migrate_machine_protocols.py`: senza argomenti
+verifica in rollback, con `--apply` salva la migrazione atomica. Richiede lo
+scanner fermo, conserva i dati e interrompe l'operazione su conflitti o protocolli
+non presenti nel catalogo. Non avviare la sincronizzazione per eseguire la migrazione.
+Dettagli ed esempi in [PROTOCOLS.md](../PROTOCOLS.md).
 
 ## Sincronizzazione stati
 

@@ -1,7 +1,7 @@
 <!--
 Nome programma: README.md
 Data creazione: non disponibile
-Data ultima modifica: 2026-11-11
+Data ultima modifica: 2026-11-13
 Creatore: MaxDel & AI
 Note: Configurazione, protocolli e gestione dello scanner.
 -->
@@ -211,7 +211,8 @@ Il comando senza opzioni continua fino a Ctrl+C. Un lock PostgreSQL impedisce
 due istanze contemporanee. I cicli sono sequenziali: se una lettura supera il
 periodo non si avvia una scansione sovrapposta. I driver devono gestire i propri
 timeout. Una perdita di connessione al database interrompe il programma;
-non è configurato un riavvio automatico.
+con avvio manuale non è configurato un riavvio automatico. Il servizio systemd
+si riavvia invece dopo 10 secondi in caso di errore.
 
 La prima lettura apre un intervallo in SCN_work_unit_state. A stato invariato
 si aggiorna last_observed_at; un cambio di stato, reparto o qualità chiude
@@ -231,12 +232,36 @@ chiude automaticamente gli intervalli già aperti. BLM_LS5 comunica via OPC-UA
 con i parametri JSONB e applica la mappatura degli stati macchina; gli altri
 driver base restituiscono UNKNOWN finché la lettura hardware non è implementata.
 
-Non vengono avviati servizi, modificati il servizio di acquisizione esistente
-o trasferiti record al portale.
+Lo scanner non trasferisce record al portale.
+
+## Avvio automatico del server
+
+Da un terminale eseguire:
+
+```sh
+cd /home/master/scan-machine
+./start
+```
+
+Lo script richiede sudo, installa `scan-machine.service` in `/etc/systemd/system`,
+lo abilita al boot e lo avvia subito. Un eventuale scanner precedente identificato
+tramite PID viene prima arrestato. Il servizio esegue `scan_machines_start.py`
+come utente `master`, senza dipendere da login o terminali aperti. Usa il `.env`
+del progetto e scrive in `logs/scan_machines.log`. In caso di errore riparte dopo
+10 secondi. Il progetto deve rimanere in `/home/master/scan-machine`.
+
+Per controllare lo stato: `systemctl status scan-machine.service`.
+Per arrestare e riavviare la scansione: `./restart` (richiede sudo e servizio già installato).
+Per arrestarlo: `./stop` (richiede sudo). Lo stop conserva l'avvio al prossimo boot;
+per disabilitarlo usare `sudo systemctl disable --now scan-machine.service`.
+Le modifiche all'unità richiedono di rieseguire `./start`; se il servizio è già
+attivo, applicarle al processo con `sudo systemctl restart scan-machine.service`.
+
 
 ## Arresto della scansione
 
-Per fermare il programma avviato con scan_machines_start.py:
+Per fermare il servizio usare `./stop`. Per uno scanner avviato manualmente
+con scan_machines_start.py, quando il servizio è fermo:
 
 ```sh
 cd /home/master/scan-machine

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Nome programma: restart
+# Data creazione: 2026-11-13
+# Data ultima modifica: 2026-11-13
+# Creatore: MaxDel & AI
+# Note: Arresta e riavvia il servizio systemd della scansione.
+set -euo pipefail
+
+SERVICE="scan-machine.service"
+
+# Richiede privilegi amministrativi per gestire il servizio di sistema.
+if (( EUID != 0 )); then
+    SCRIPT_PATH="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/restart"
+    exec sudo -- "$SCRIPT_PATH" "$@"
+fi
+
+# Se il servizio non è installato, indirizza alla configurazione iniziale.
+if [[ "$(systemctl show "$SERVICE" --property=LoadState --value)" != loaded ]]; then
+    echo "Servizio non installato: eseguire prima /home/master/scan-machine/start." >&2
+    exit 1
+fi
+
+# systemd attende l'arresto prima di avviare la nuova istanza dello scanner.
+systemctl restart "$SERVICE"
+systemctl --no-pager --full status "$SERVICE"

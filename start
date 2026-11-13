@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Nome programma: start
+# Data creazione: non disponibile
+# Data ultima modifica: 2026-11-13
+# Creatore: MaxDel & AI
+# Note: Installa, abilita al boot e avvia il servizio systemd dello scanner.
+set -euo pipefail
+
+PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SERVICE="scan-machine.service"
+PYTHON="$PROJECT_DIR/.venv/bin/python"
+
+# L'unità usa percorsi assoluti per funzionare senza sessioni di login.
+if [[ "$PROJECT_DIR" != /home/master/scan-machine ]]; then
+    echo "Il servizio richiede il progetto in /home/master/scan-machine." >&2
+    exit 1
+fi
+if [[ ! -x "$PYTHON" || ! -f "$PROJECT_DIR/scan_machines_start.py" || ! -f "$PROJECT_DIR/$SERVICE" ]]; then
+    echo "Avvio non riuscito: verificare ambiente Python, scanner e unità systemd." >&2
+    exit 1
+fi
+# Installazione e gestione del servizio di sistema richiedono privilegi root.
+if (( EUID != 0 )); then
+    exec sudo -- "$PROJECT_DIR/start" "$@"
+fi
+
+systemd-analyze verify "$PROJECT_DIR/$SERVICE"
+install -d -o master -g master -m 0775 "$PROJECT_DIR/logs"
+install -o root -g root -m 0644 "$PROJECT_DIR/$SERVICE" "/etc/systemd/system/$SERVICE"
+systemctl daemon-reload
+systemctl enable "$SERVICE"
+# Migra un eventuale scanner avviato in precedenza con nohup, evitando doppie istanze.
+if ! systemctl is-active --quiet "$SERVICE" && [[ -f "$PROJECT_DIR/logs/scan_machines.pid" ]]; then
+    runuser -u master -- "$PYTHON" "$PROJECT_DIR/scan_machines_stop.py"
+fi
+systemctl start "$SERVICE"
+systemctl --no-pager --full status "$SERVICE"

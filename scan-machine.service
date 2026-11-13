@@ -1,0 +1,26 @@
+# Nome programma: scan-machine.service
+# Data creazione: 2026-11-13
+# Data ultima modifica: 2026-11-13
+# Creatore: MaxDel & AI
+# Note: Avvio dello scanner al boot come utente master, indipendente dal login.
+[Unit]
+Description=Scansione macchine
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=master
+Group=master
+WorkingDirectory=/home/master/scan-machine
+ExecStart=/home/master/scan-machine/.venv/bin/python -u /home/master/scan-machine/scan_machines_start.py
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=60
+StandardOutput=append:/home/master/scan-machine/logs/scan_machines.log
+StandardError=append:/home/master/scan-machine/logs/scan_machines.log
+
+[Install]
+WantedBy=multi-user.target

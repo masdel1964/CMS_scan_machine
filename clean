@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Nome programma: clean
+# Data creazione: non disponibile
+# Data ultima modifica: 2026-11-13
+# Creatore: MaxDel & AI
+# Note: Svuota lo storico scanner tramite il programma Python dedicato.
+# Svuota lo storico scanner tramite il programma dedicato.
+set -euo pipefail
+
+PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PYTHON="$PROJECT_DIR/.venv/bin/python"
+CLEAN_SCRIPT="$PROJECT_DIR/scan_machines_clean.py"
+
+if [[ ! -x "$PYTHON" || ! -f "$CLEAN_SCRIPT" ]]; then
+    echo "Pulizia non riuscita: verificare ambiente Python e programma di pulizia." >&2
+    exit 1
+fi
+
+cd "$PROJECT_DIR"
+exec "$PYTHON" "$CLEAN_SCRIPT"

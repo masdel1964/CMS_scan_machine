@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Nome programma: stop
+# Data creazione: non disponibile
+# Data ultima modifica: 2026-11-13
+# Creatore: MaxDel & AI
+# Note: Arresta il servizio systemd oppure lo scanner avviato manualmente.
+# Arresta lo scanner tramite il programma dedicato.
+set -euo pipefail
+
+PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Lo stop systemd evita riavvii automatici e conserva l'avvio al prossimo boot.
+if [[ "$(systemctl show scan-machine.service --property=LoadState --value)" == loaded ]]; then
+    if (( EUID == 0 )); then
+        exec systemctl stop scan-machine.service
+    fi
+    exec sudo -- systemctl stop scan-machine.service
+fi
+
+PYTHON="$PROJECT_DIR/.venv/bin/python"
+STOP_SCRIPT="$PROJECT_DIR/scan_machines_stop.py"
+
+if [[ ! -x "$PYTHON" || ! -f "$STOP_SCRIPT" ]]; then
+    echo "Arresto non riuscito: verificare ambiente Python e programma di stop." >&2
+    exit 1
+fi
+
+cd "$PROJECT_DIR"
+exec "$PYTHON" "$STOP_SCRIPT"

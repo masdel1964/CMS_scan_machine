@@ -1,7 +1,7 @@
 <!--
 Nome programma: README.md (scripts)
 Data creazione: non disponibile
-Data ultima modifica: 2026-11-11
+Data ultima modifica: 2026-11-13
 Creatore: MaxDel & AI
 Note: Sincronizzazioni e migrazione dei parametri macchina.
 -->
@@ -143,3 +143,37 @@ come negli altri script. Nessuna modifica alle altre tabelle scanner.
 /home/master/scan-machine/.venv/bin/python /home/master/scan-machine/scripts/sincro_sites.py --dry-run
 /home/master/scan-machine/.venv/bin/python /home/master/scan-machine/scripts/sincro_sites.py
 ```
+
+
+## Creazione iniziale del database completo
+
+`create_scanner_database.py` crea il database indicato da `SCANNER_DB_NAME`
+(default `scanner`) e tutte le sei tabelle: `SCN_protocols`, `SCN_sites`,
+`SCN_area`, `SCN_state`, `SCN_work_unit` e `SCN_work_unit_state`, con sequenze,
+indici, chiavi esterne e vincoli temporali. Riusa il DDL esistente del progetto.
+
+```sh
+/home/master/scan-machine/.venv/bin/python /home/master/scan-machine/scripts/create_scanner_database.py
+```
+
+Legge le credenziali `SCANNER_DB_*` tramite `sync_database.py`, con precedenza
+alle variabili d'ambiente. Il ruolo deve già esistere e poter accedere al database
+di manutenzione `postgres` (cambiabile con `--maintenance-db`), creare database
+se necessario e creare gli oggetti nello schema public, inclusa `btree_gist`.
+Precompila `SCN_protocols` e `SCN_state` con la copia dei dati presenti nello
+scanner il 2026-11-13, contenuta in `seed_scanner_initial_data.sql`: un protocollo
+(`OPC_UA`) e sette stati (`OFF`, `IDLE`, `RUNNING`, `SETUP`, `FAULT`,
+`MAINTENANCE`, `UNKNOWN`). Conserva tutti i campi, inclusi ID, JSONB e date;
+riallinea la sequenza del catalogo protocolli per i successivi inserimenti.
+Schema e dati iniziali vengono salvati nella stessa transazione. Le altre
+quattro tabelle restano vuote. La copia è statica e non richiede di collegarsi
+al database originale durante la creazione.
+Non crea utenti; per popolare le altre anagrafiche usare successivamente i
+sincronizzatori. Non eseguire `seed_protocol_opc_ua.sql` dopo questa creazione:
+il protocollo OPC_UA è già presente.
+
+Se il database esiste, lo riusa; se una delle tabelle scanner è già presente,
+si interrompe senza modificarla. Non è uno strumento di migrazione.
+Le tabelle vengono create in una sola transazione: un errore annulla il DDL,
+ma il database eventualmente appena creato rimane presente e vuoto, perché
+PostgreSQL esegue `CREATE DATABASE` fuori transazione. L'errore restituisce codice 1.

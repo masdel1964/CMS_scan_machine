@@ -1,7 +1,7 @@
 <!--
 Nome programma: README.md (drivers)
 Data creazione: non disponibile
-Data ultima modifica: 2026-11-11
+Data ultima modifica: 2026-11-18
 Creatore: MaxDel & AI
 Note: Contratto driver e configurazione JSONB della BLM LS5.
 -->
@@ -90,9 +90,8 @@ La chiusura viene tentata anche dopo errori di configurazione client o lettura.
 La qualità Bad o Uncertain viene rifiutata; il timeout vale per richiesta.
 Per limiti della verifica certificati vedere [PROTOCOLS.md](../PROTOCOLS.md).
 
-La tabella BLM viene applicata in ordine: per MachineStatus(0)=3, i valori 1/2
-di MachineStatus(1) danno IDLE anche con allarmi; gli altri valori danno FAULT
-con allarmi e UNKNOWN senza allarmi (combinazione non definita dalla tabella).
+Per la LS5, con MachineStatus(0)=3, lo stato è IDLE senza allarmi e FAULT
+con allarmi, indipendentemente dal valore di MachineStatus(1).
 Gli altri casi seguono la tabella fornita. Gli ID sono risolti per codice dal
 catalogo corrente. Segnali non interi o negativi, errori OPC-UA e codici mancanti
 o duplicati nel catalogo vengono segnalati come errori.
@@ -115,3 +114,10 @@ non soddisfano le condizioni. Nessuna corrispondenza restituisce UNKNOWN; più
 corrispondenze segnalano una configurazione ambigua. Gli errori di comunicazione
 si propagano al chiamante. Per soglie, condizioni OR o altre logiche specifiche,
 estendere `section_matches` in base alla documentazione della macchina.
+
+`BLM_PIEGATUBI.py` legge autonomamente via OPC-UA gli stessi tre tag della LS5,
+ma applica la tabella specifica della piegatrice: 0 UNKNOWN, 1 OFF,
+2 e 6 FAULT, 3 e 5 IDLE, 7 e 8 SETUP, 9 MAINTENANCE. Con
+MachineStatus(0)=4, MachineStatus(1)=1 indica SETUP e 2 RUNNING; gli
+altri valori restituiscono UNKNOWN. I valori superiori a 9 restituiscono
+UNKNOWN e NumOfAlarms non modifica lo stato.

@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 # Nome programma: test_protocol_config.py
 # Data creazione: 2026-11-11
-# Data ultima modifica: 2026-11-11
+# Data ultima modifica: 2026-11-18
 # Creatore: MaxDel & AI
 # Note: Verifiche di migrazione, validazione, segreti e lettura OPC-UA senza hardware.
 # -----------------------------------------------------------------------------
@@ -149,10 +149,10 @@ class ProtocolTests(unittest.TestCase):
         client.disconnect.assert_called_once()
 
     def test_blm_state_table(self):
-        """Verifica le righe della tabella e il caso non definito dello stato primario 3."""
+        """Verifica le righe della tabella, inclusa la precedenza degli allarmi per lo stato 3."""
         cases = [(0,0,0,'UNKNOWN'), (1,9,2,'OFF'), (2,2,9,'OFF'), (2,0,0,'IDLE'),
-                 (2,1,1,'FAULT'), (3,1,5,'IDLE'), (3,2,5,'IDLE'), (3,0,2,'FAULT'),
-                 (3,0,0,'UNKNOWN'), (4,1,5,'IDLE'), (4,2,5,'RUNNING'), (5,0,4,'IDLE'),
+                 (2,1,1,'FAULT'), (3,1,5,'FAULT'), (3,2,5,'FAULT'), (3,0,2,'FAULT'),
+                 (3,0,0,'IDLE'), (4,1,5,'IDLE'), (4,2,5,'RUNNING'), (5,0,4,'IDLE'),
                  (6,0,0,'FAULT'), (7,0,0,'SETUP'), (8,0,0,'MAINTENANCE'),
                  (9,0,0,'MAINTENANCE'), (10,0,0,'UNKNOWN')]
         for a,b,c,expected in cases:

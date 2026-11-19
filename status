@@ -1,0 +1,17 @@
+#!/bin/sh
+# Nome programma: status
+# Data creazione: 2026-11-16
+# Data ultima modifica: 2026-11-16
+# Creatore: MaxDel & AI
+# Note: Mostra lo stato del servizio scan-machine.service senza modificarlo.
+
+# systemctl è necessario per interrogare il gestore dei servizi systemd.
+if ! command -v systemctl >/dev/null 2>&1; then
+    printf '%s\n' 'Errore: systemctl non disponibile.' >&2
+    exit 127
+fi
+
+# Disabilita il pager per mostrare subito tutti i dettagli nel terminale.
+# Conserva il codice di uscita di systemctl: 0 se attivo, diverso da 0
+# se inattivo, in errore, inesistente o se la verifica non è possibile.
+exec systemctl status scan-machine.service --no-pager --full

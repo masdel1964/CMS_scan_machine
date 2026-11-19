@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 # Nome programma: BLM_LS5.py
 # Data creazione: 2026-11-09
-# Data ultima modifica: 2026-11-11
+# Data ultima modifica: 2026-11-18
 # Creatore: MaxDel & AI
 # Note: Lettura OPC-UA dei segnali BLM LS5 e mappatura sul catalogo stati.
 # -----------------------------------------------------------------------------
@@ -15,9 +15,8 @@ from protocol_config import opc_ua_endpoint, machine_connection_options
 def state_code(status0, status1, alarms):
     """Restituisce il codice della tabella BLM per tre segnali interi non negativi.
 
-    Valori malformati sollevano ValueError. Le righe sono applicate in ordine:
-    per status0=3, status1=1/2 ha precedenza sugli allarmi. Combinazioni non
-    definite (in particolare 3, altro, 0) restituiscono UNKNOWN.
+    Valori malformati sollevano ValueError. Per status0=3 lo stato è IDLE
+    senza allarmi e FAULT con allarmi, indipendentemente da status1.
     """
     if any(type(value) is not int or value < 0 for value in (status0, status1, alarms)):
         raise ValueError('I segnali BLM devono essere interi non negativi')
@@ -36,10 +35,7 @@ def state_code(status0, status1, alarms):
     if status0 == 2 and status1 != 2 and alarms > 0:
         return 'FAULT'
 
-    if status0 == 3 and status1 == 1:
-        return 'IDLE'
-
-    if status0 == 3 and status1 == 2:
+    if status0 == 3 and alarms == 0:
         return 'IDLE'
 
     if status0 == 3 and alarms > 0:

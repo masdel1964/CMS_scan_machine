@@ -3,10 +3,10 @@
 # Data creazione: 2026-11-13
 # Data ultima modifica: 2026-11-13
 # Creatore: MaxDel & AI
-# Note: Arresta e riavvia il servizio systemd della scansione.
+# Note: Riavvia i servizi di scansione e aggiornamento del JSON.
 set -euo pipefail
 
-SERVICE="scan-machine.service"
+SERVICES=(scan-machine.service scan-machine-json.service)
 
 # Richiede privilegi amministrativi per gestire il servizio di sistema.
 if (( EUID != 0 )); then
@@ -15,11 +15,13 @@ if (( EUID != 0 )); then
 fi
 
 # Se il servizio non è installato, indirizza alla configurazione iniziale.
-if [[ "$(systemctl show "$SERVICE" --property=LoadState --value)" != loaded ]]; then
-    echo "Servizio non installato: eseguire prima /home/master/scan-machine/start." >&2
-    exit 1
-fi
+for service in "${SERVICES[@]}"; do
+    if [[ "$(systemctl show "$service" --property=LoadState --value)" != loaded ]]; then
+        echo "Servizio $service non installato: eseguire prima /home/master/scan-machine/start." >&2
+        exit 1
+    fi
+done
 
 # systemd attende l'arresto prima di avviare la nuova istanza dello scanner.
-systemctl restart "$SERVICE"
-systemctl --no-pager --full status "$SERVICE"
+systemctl restart "${SERVICES[@]}"
+systemctl --no-pager --full status "${SERVICES[@]}"

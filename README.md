@@ -246,9 +246,9 @@ cd /home/master/scan-machine
 | Comando | Funzionamento sintetico |
 | --- | --- |
 | `./start` | Verifica e installa l'unità systemd, abilita l'avvio al boot e avvia la scansione. Arresta un'eventuale istanza manuale identificata dal file PID prima dell'avvio; richiede sudo. |
-| `./status` | Mostra stato e dettagli di `scan-machine.service`, senza modificarlo e senza pager. Restituisce 0 se il servizio è attivo, un codice diverso da 0 negli altri casi. |
-| `./stop` | Arresta il servizio conservando l'avvio al prossimo boot; richiede sudo. Se l'unità non è caricata, richiama il programma di arresto dello scanner manuale. |
-| `./restart` | Arresta e riavvia il servizio, quindi ne mostra lo stato. Richiede sudo e servizio già installato; rilegge anche i parametri della scansione. |
+| `./status` | Mostra stato e dettagli dei servizi di scansione e aggiornamento JSON, senza modificarli e senza pager. |
+| `./stop` | Arresta entrambi i servizi conservando l'avvio al prossimo boot; richiede sudo. Se l'unità non è caricata, richiama il programma di arresto dello scanner manuale. |
+| `./restart` | Arresta e riavvia entrambi i servizi, quindi ne mostra lo stato. Richiede sudo e servizio già installato; rilegge anche i parametri della scansione. |
 | `./clean` | Esegue `scan_machines_clean.py` con l'ambiente Python del progetto: elimina tutti i dati di `SCN_work_unit_state`, conservando struttura e sequenza ID. Richiede lo scanner fermo. |
 
 `start`, `stop` e `restart` richiedono automaticamente sudo quando necessario.

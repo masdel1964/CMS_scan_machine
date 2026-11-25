@@ -1,0 +1,22 @@
+# Nome programma: scan-machine-json.service
+# Data creazione: 2026-11-25
+# Creatore: MaxDel & AI
+# Note: Aggiorna il JSON pubblico seguendo il ciclo configurato dello scanner.
+[Unit]
+Description=Aggiornamento JSON pubblico stato macchine
+After=scan-machine.service
+PartOf=scan-machine.service
+
+[Service]
+Type=simple
+User=master
+Group=master
+WorkingDirectory=/home/master/scan-machine
+ExecStart=/home/master/scan-machine/.venv/bin/python -u /home/master/scan-machine/scripts/stato_macchine_json.py --loop
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/home/master/scan-machine/logs/stato_macchine_json.log
+StandardError=append:/home/master/scan-machine/logs/stato_macchine_json.log
+
+[Install]
+WantedBy=scan-machine.service

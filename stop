@@ -3,7 +3,7 @@
 # Data creazione: non disponibile
 # Data ultima modifica: 2026-11-13
 # Creatore: MaxDel & AI
-# Note: Arresta il servizio systemd oppure lo scanner avviato manualmente.
+# Note: Arresta i servizi systemd oppure lo scanner avviato manualmente.
 # Arresta lo scanner tramite il programma dedicato.
 set -euo pipefail
 
@@ -11,9 +11,9 @@ PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Lo stop systemd evita riavvii automatici e conserva l'avvio al prossimo boot.
 if [[ "$(systemctl show scan-machine.service --property=LoadState --value)" == loaded ]]; then
     if (( EUID == 0 )); then
-        exec systemctl stop scan-machine.service
+        exec systemctl stop scan-machine.service scan-machine-json.service
     fi
-    exec sudo -- systemctl stop scan-machine.service
+    exec sudo -- systemctl stop scan-machine.service scan-machine-json.service
 fi
 
 PYTHON="$PROJECT_DIR/.venv/bin/python"

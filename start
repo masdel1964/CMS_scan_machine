@@ -8,6 +8,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SERVICE="scan-machine.service"
+JSON_SERVICE="scan-machine-json.service"
 PYTHON="$PROJECT_DIR/.venv/bin/python"
 
 # L'unità usa percorsi assoluti per funzionare senza sessioni di login.
@@ -24,14 +25,15 @@ if (( EUID != 0 )); then
     exec sudo -- "$PROJECT_DIR/start" "$@"
 fi
 
-systemd-analyze verify "$PROJECT_DIR/$SERVICE"
+systemd-analyze verify "$PROJECT_DIR/$SERVICE" "$PROJECT_DIR/$JSON_SERVICE"
 install -d -o master -g master -m 0775 "$PROJECT_DIR/logs"
 install -o root -g root -m 0644 "$PROJECT_DIR/$SERVICE" "/etc/systemd/system/$SERVICE"
+install -o root -g root -m 0644 "$PROJECT_DIR/$JSON_SERVICE" "/etc/systemd/system/$JSON_SERVICE"
 systemctl daemon-reload
-systemctl enable "$SERVICE"
+systemctl enable "$SERVICE" "$JSON_SERVICE"
 # Migra un eventuale scanner avviato in precedenza con nohup, evitando doppie istanze.
 if ! systemctl is-active --quiet "$SERVICE" && [[ -f "$PROJECT_DIR/logs/scan_machines.pid" ]]; then
     runuser -u master -- "$PYTHON" "$PROJECT_DIR/scan_machines_stop.py"
 fi
-systemctl start "$SERVICE"
-systemctl --no-pager --full status "$SERVICE"
+systemctl start "$SERVICE" "$JSON_SERVICE"
+systemctl --no-pager --full status "$SERVICE" "$JSON_SERVICE"

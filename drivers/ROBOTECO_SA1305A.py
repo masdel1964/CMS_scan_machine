@@ -1,35 +1,56 @@
 # -----------------------------------------------------------------------------
 # Nome programma: ROBOTECO_SA1305A.py
 # Data creazione: 2026-11-09 (ricostruita dalla cronologia disponibile)
-# Data ultima modifica: 2026-11-11
+# Data ultima modifica: 2026-11-26
 # Creatore: MaxDel & AI
-# Note: Base del driver ROBOTECO_SA1305A: stato UNKNOWN finché la lettura hardware non sarà implementata.
+# Note: Rileva OFF tramite ping; gli altri stati sono ancora da implementare.
 # -----------------------------------------------------------------------------
-"""Base del driver ROBOTECO SA1305A.
+"""Driver ROBOTECO SA1305A: verifica raggiungibilità e stato iniziale."""
+import math
+import subprocess
 
-La comunicazione e la mappatura dei segnali sono ancora da implementare,
-una volta definiti protocollo, parametri e segnali disponibili sulla macchina.
-Nessuna connessione viene aperta all'importazione o nella base attuale.
-"""
 from driver_runtime import default_state_id
+from protocol_config import machine_connection_options
 
 
 def read_state(machine, states):
-    """Restituisce l’ID dello stato istantaneo a partire da macchina e catalogo stati.
-    machine è la copia SCN_work_unit preparata dal runtime: protocol_id riferisce
-    SCN_protocols, protocol_code identifica il protocollo e connection_options
-    contiene tutti i parametri JSONB con default applicati e validazione eseguita.
-    states è la lista dei record SCN_state. Non leggere vecchie colonne host,
-    port, username o credenziali esterne: i parametri sono solo nel JSONB.
-    Questa base non comunica ancora con l’hardware e restituisce sempre UNKNOWN,
-    risolto per codice anziché tramite un ID fisso. Mancando UNKNOWN solleva ValueError.
-    La futura comunicazione deve avere un timeout e mappare i segnali sugli stati forniti."""
-    state_id = default_state_id(states)
+    """Restituisce OFF se l'host non risponde al ping, altrimenti UNKNOWN.
 
-    # TODO: usare machine['protocol_code'] e machine['connection_options']
-    # per creare il client; applicare il timeout configurato nel JSONB.
-    # Il runtime segnala configurazioni mancanti prima di chiamare questa base.
-    # TODO: individuare uno stato alternativo e risolverne l'ID tramite states.
-    # Non fissare gli ID nel codice: usare i codici presenti in SCN_state.
+    machine contiene protocol_code e connection_options preparati dal runtime;
+    host e timeout provengono da queste opzioni. states è il catalogo SCN_state.
+    Configurazioni o codici di stato mancanti e errori di esecuzione del ping
+    sollevano un'eccezione, senza essere scambiati per macchina spenta.
+    La lettura dei segnali macchina per gli altri stati è ancora da implementare.
+    """
+    unknown_id = default_state_id(states)
+    options = machine_connection_options(machine)
+    host = options.get('host')
+    timeout = options.get('timeout')
+    if not isinstance(host, str) or not host.strip() or host.startswith('-'):
+        raise ValueError('Host ping non valido')
+    if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError('Timeout ping non valido')
 
-    return state_id
+    # Una sola richiesta e un limite anche sul processo impediscono blocchi del driver.
+    try:
+        result = subprocess.run(
+            ['ping', '-n', '-c', '1', '-W', str(timeout), host],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=timeout + 1, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        # Nessuna risposta entro il limite previsto equivale a ping senza risposta.
+        return _off_state_id(states)
+    if result.returncode == 1:
+        return _off_state_id(states)
+    if result.returncode != 0:
+        raise RuntimeError('Errore durante l’esecuzione del ping')
+    return unknown_id
+
+
+def _off_state_id(states):
+    """Risolve OFF nel catalogo; assenza o duplicazione sono errori di configurazione."""
+    matches = [state['id'] for state in states if state['code'] == 'OFF']
+    if len(matches) != 1:
+        raise ValueError('SCN_state deve contenere un unico stato con codice OFF')
+    return matches[0]

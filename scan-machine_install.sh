@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Nome programma: scan-machine_install.sh
 # Data creazione: 2026-11-19
-# Data ultima modifica: 2026-11-25
+# Data ultima modifica: 2026-11-27
 # Creatore: MaxDel & AI
-# Note: Installa scan-machine o aggiorna i file di una installazione esistente.
+# Note: Installa o aggiorna scan-machine, dipendenze e monitor web da archivi tgz.
 set -euo pipefail
 
-ARCHIVE="${1:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/scan-machine_install_corrente.tgz}"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ARCHIVE="${1:-$SCRIPT_DIR/scan-machine_install_corrente.tgz}"
+WEB_ARCHIVE="${2:-$SCRIPT_DIR/scan-machine_web.tgz}"
+WEB_INSTALLER="$SCRIPT_DIR/scan-machine_web_install.sh"
 DEST=/home/master/scan-machine
 if (( EUID != 0 )); then
-    echo "Eseguire con sudo: sudo bash $0 [percorso_archivio]" >&2
+    echo "Eseguire con sudo: sudo bash $0 [archivio_scan] [archivio_web]" >&2
     exit 1
 fi
 if [[ ! -f "$ARCHIVE" ]]; then echo "Archivio non trovato: $ARCHIVE" >&2; exit 1; fi
+if [[ ! -f "$WEB_ARCHIVE" || ! -f "$WEB_INSTALLER" ]]; then
+    echo "Archivio web o installer web non trovato: $WEB_ARCHIVE, $WEB_INSTALLER" >&2; exit 1
+fi
 if ! command -v apt-get >/dev/null || ! command -v systemctl >/dev/null; then
     echo "Sono richiesti Debian/Ubuntu con apt e systemd." >&2; exit 1
 fi
@@ -31,6 +37,11 @@ with tarfile.open(sys.argv[1], 'r:gz') as archive:
             if not member.name.startswith('scan-machine/.venv/'):
                 sys.exit('Link non ammesso nell’archivio: ' + member.name)
 PY
+# Le dipendenze servono anche durante gli aggiornamenti, ad esempio dopo un
+# cambio di versione dei requisiti Python o su un sistema ripristinato.
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y python3 python3-venv python3-pip ca-certificates postgresql postgresql-contrib
 # Un aggiornamento conserva configurazione locale, dati, dipendenze e file assenti
 # dall'archivio. I file applicativi diversi vengono sostituiti atomicamente.
 if [[ -e "$DEST" ]]; then
@@ -83,13 +94,14 @@ with tarfile.open(archive_path, 'r:gz') as archive:
 print(f'Aggiornamento completato: {updated} file nuovi o modificati.')
 PYUPDATE
     echo "Configurazione, database, ambiente virtuale e log conservati."
-    echo "Se necessario aggiornare le dipendenze e riavviare i servizi;"
-    echo "rieseguire ./start per installare eventuali unità systemd modificate."
+    if [[ ! -x "$DEST/.venv/bin/python" ]]; then
+        runuser -u master -- python3 -m venv "$DEST/.venv"
+    fi
+    runuser -u master -- "$DEST/.venv/bin/python" -m pip install -r "$DEST/requirements.txt"
+    bash "$WEB_INSTALLER" "$WEB_ARCHIVE"
+    echo "Rieseguire ./start per installare eventuali unità systemd modificate e riavviare i servizi."
     exit 0
 fi
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y python3 python3-venv python3-pip ca-certificates postgresql postgresql-contrib
 if ! id master >/dev/null 2>&1; then
     useradd --create-home --home-dir /home/master --user-group --shell /bin/bash master
 fi
@@ -139,6 +151,7 @@ chown master:master "$DEST/.env"
 # Ambiente pulito: credenziali esterne non devono prevalere sul nuovo .env.
 runuser -u master -- env -i HOME=/home/master PATH=/usr/bin:/bin \
     "$DEST/.venv/bin/python" "$DEST/scripts/create_scanner_database.py"
+bash "$WEB_INSTALLER" "$WEB_ARCHIVE"
 cat <<'MSG'
 Installazione completata: PostgreSQL locale e database scanner creati.
 Le sei tabelle sono inizializzate con sette stati e il protocollo OPC-UA.
@@ -149,6 +162,5 @@ anagrafiche non vengono creati. Configurare le macchine prima di avviare:
   .venv/bin/python scan_machines_start.py --check-db
   ./start
 Il comando ./start installa e avvia i servizi scanner e JSON.
-Il servizio JSON scrive in /var/www/html: verificare che la directory esista
-e sia scrivibile dall'utente master prima di avviare i servizi.
+Il monitor web è disponibile in /var/www/html tramite Apache.
 MSG
